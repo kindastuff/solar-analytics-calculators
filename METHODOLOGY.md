@@ -1627,6 +1627,8 @@ The twelve targets sum to exactly 150,000.00 kWh and the shares to exactly 100.0
 - The annual figure must be read at the same meter and net of the same deductions as the energy it is compared against. Both screening figures inherit that assumption; if the contract defines a different energy boundary, the implied PR is a target-based figure and is not comparable with a design PR calculated at the inverter.
 - A monthly target is not a compliance test. Falling short of it is not by itself a contract event; the contract's measurement point, deductions and reconciliation rules decide that.
 
+---
+
 ## 17. Solar Insolation — POA Back-Calculator
 
 ### 17.1 Definition
