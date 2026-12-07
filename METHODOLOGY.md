@@ -23,7 +23,7 @@ The website source code is not open-source. The calculation logic, however, is b
 13. [Solar String Current Deviation Calculator](#13-solar-string-current-deviation-calculator)
 14. [Plant & Grid Generation Loss](#14-plant--grid-generation-loss) *(documentation in progress)*
 15. [Plant & Grid Availability](#15-plant--grid-availability) *(documentation in progress)*
-16. [NMGG Calculator](#16-nmgg-calculator) *(documentation in progress)*
+16. [NMGG Calculator](#16-nmgg-calculator)
 17. [Solar Insolation — POA Back-Calculator](#17-solar-insolation--poa-back-calculator)
 18. [Variable Reference Table](#18-variable-reference-table)
 19. [Standards Referenced](#19-standards-referenced)
@@ -1499,7 +1499,112 @@ Eight strings in group `SMB-TEST-01`. Reference: Active Median. Fixed ±5% metho
 
 ## 16. NMGG Calculator
 
-*Documentation for this calculator is in progress and will be published in a subsequent update.*
+### 16.1 Definition
+
+The NMGG Calculator converts one annual net minimum guaranteed generation (NMGG) figure into twelve monthly kWh targets. Each month receives the same fraction of the annual total as its share of the annual plane-of-array (POA) insolation. Months with more sun carry proportionally larger targets, and the twelve targets add back to the annual figure.
+
+**This is an allocation, not a forecast.** The monthly POA figures decide how the year is split; they say nothing about what the plant will actually produce. The result is a target to report against. It is not a simulated generation profile, and it is not a compliance test.
+
+**Contract-defined, not standard-defined.** NMGG is a PPA, EPC or O&M commitment, not an IEC metric, and the term does not appear in every Indian PPA. Where a contract prints its own monthly schedule, that schedule overrides this allocation. How the year is split is a Kindastuff choice, not something a standard requires.
+
+### 16.2 Standard Reference
+
+- **Allocation:** Kindastuff-defined. The proportional split and the largest-remainder rounding rule are this document's choice (§16.4 and §16.5). No referenced standard prescribes how an annual energy commitment should be spread across months.
+- **POA insolation:** the same quantity as `H_POA` in §18, defined in **IEC 61724-1:2021** (cl. 13.3).
+- **Optional implied PR:** uses the capacity-based Performance Ratio definition of **IEC 61724-1:2021** (cl. 14.3.1), applied to the guaranteed quantity instead of metered energy. The reference irradiance `G_STC` is folded into the formula as 1 kW/m².
+
+NMGG itself is defined by the contract that uses it, not by any standard. Nothing in this section validates a guarantee as achievable; §16.7 states what the split cannot see.
+
+### 16.3 Inputs
+
+| Input | Description | Unit | Validation |
+|-------|-------------|------|------------|
+| Annual NMGG | Net guaranteed generation for the contract period | kWh, MWh or MU (1 MU = 10⁶ kWh) | > 0; must round to at least 0.01 kWh; ≤ 10,000,000,000 kWh |
+| Monthly POA (`H_m`) | Twelve monthly plane-of-array insolation totals | kWh/m² | Each > 0 and finite |
+| DC capacity (`P_DC`) | Optional. Used only for the two screening figures | kWp | > 0 when supplied |
+
+**On the unit selector:** MWh and MU are multiplied by 1,000 and 1,000,000 respectively before calculation. The table, the chart and the totals are always shown in kWh, so a figure entered in MU appears there multiplied by one million.
+
+**On the 0.01 kWh step:** the annual commitment is rounded to the nearest 0.01 kWh before the split, and each target is a whole number of those units. This is what lets the twelve targets add back exactly to the annual figure.
+
+**On monthly POA:** the inputs are monthly totals, not average daily values. Daily averages carry no month length, so twelve equal daily averages give twelve equal targets even though the real monthly totals differ.
+
+**On the annual POA warning:** an annual POA total outside 900–2600 kWh/m² raises a warning, because it usually means wrong units or a period that is not a year. The warning does not block the calculation: the result is still produced, and the user decides whether the inputs are right.
+
+### 16.4 Formula
+
+```
+w_m = H_m / ΣH_m                  share of the year falling in month m
+
+The formula is written with `w_m` for readability. The implementation never forms `w_m` as a decimal; see §16.5.
+
+| Variable | Description | Unit |
+|----------|-------------|------|
+| `NMGG_annual` | Annual net guaranteed generation | kWh |
+| `H_m` | POA insolation for month `m`, m = January … December | kWh/m² |
+| `ΣH_m` | Annual POA insolation, the sum of the twelve monthly totals | kWh/m² |
+| `U` | Annual commitment in whole units of 0.01 kWh | 0.01 kWh |
+| `q_m` | Whole units allocated to month `m` before the remainder is spread | 0.01 kWh |
+| `r_m` | Remainder for month `m`, the part of a unit not yet allocated | 0.01 kWh |
+| `L` | Units left to distribute after every month is floored | 0.01 kWh |
+| `T_m` | Monthly NMGG target after allocation | kWh |
+
+The results table shows `T_m` for each month, the running cumulative total (which ends at `U / 100`, the annual figure), the share column and the annual total. Cumulative figures are sums of the allocated targets, not of the exact proportional shares.
+
+### 16.5 Rounding and the Share Column
+
+Every target is a whole number of 0.01 kWh units, so the arithmetic can be done in integers throughout.
+
+- **Exact weights.** Each `H_m` is written with twenty decimal places and the decimal point is removed, so the weight is stored as a whole number. `U × H_m` is an integer product and the division by `ΣH_m` is integer division with an integer remainder. No proportional value is ever held as a binary floating-point decimal, so the targets cannot drift the way a float split can, where each month is rounded on its own and the twelve rounded values no longer add back to the annual figure.
+- **What `L` can be.** Flooring every month leaves between 0 and 11 units undistributed, never more, because the twelve fractional parts can sum to at most 11. The calculator checks this and raises an internal error if the residual falls outside that range.
+- **Which months receive the spare units.** The `L` months with the largest `r_m` each receive one extra unit. A tie is broken by month order, earlier first, so the result does not depend on sort stability.
+- **What rounding can move.** A month sits less than one unit (0.01 kWh) away from its exact proportional share, and the twelve targets sum exactly to `U / 100`. The annual total itself was rounded first, so it can differ from the entered figure by up to 0.005 kWh.
+- **Share column.** The same allocation is run a second time with 10,000 units instead of the annual units, where one unit is 0.01%. Each share is a whole number of those units, so the column adds to exactly 100.00% and no share is rounded on its own. The share is the POA share of the year, not the target divided by the total.
+- **Screening figures.** With `P_DC` supplied: `Y_f,target = NMGG_annual / P_DC` in kWh/kWp and `PR_implied = NMGG_annual / (P_DC × ΣH_m) × 100` in percent. Both use the rounded annual figure, both are rounded to one decimal for display, and both come from the commitment rather than from metered output. Neither is a measured specific yield or a measured PR.
+
+### 16.6 Worked Example
+
+**Inputs:**
+- Annual NMGG: 150,000 kWh
+- DC capacity: 100 kWp
+- Monthly POA: 175.63, 176.52, 206.21, 194.89, 192.21, 163.11, 123.98, 112.55, 143.28, 180.72, 174.22, 168.81 kWh/m² (January to December)
+- Annual POA: 2,012.13 kWh/m²
+
+The POA profile is illustrative, not measured at any plant.
+
+**January, step by step:**
+
+The six largest remainders belong to February (0.9516), November (0.9421), September (0.8410), March (0.5692), May (0.5552) and December (0.5460), so those six months each receive one extra 0.01 kWh unit. January keeps its floored value.
+
+| Month | `H_m` (kWh/m²) | `s_m` (units) | `T_m` (kWh) | Share (%) |
+|-------|---------------|---------------|-------------|-----------|
+| Jan | 175.63 | 1,309,284.1914 | 13,092.84 | 8.73 |
+| Feb | 176.52 | 1,315,918.9516 | 13,159.19 | 8.77 |
+| Mar | 206.21 | 1,537,251.5692 | 15,372.52 | 10.25 |
+| Apr | 194.89 | 1,452,863.3836 | 14,528.63 | 9.69 |
+| May | 192.21 | 1,432,884.5552 | 14,328.85 | 9.55 |
+| Jun | 163.11 | 1,215,950.2617 | 12,159.50 | 8.11 |
+| Jul | 123.98 | 924,244.4574 | 9,242.44 | 6.16 |
+| Aug | 112.55 | 839,036.2452 | 8,390.36 | 5.59 |
+| Sep | 143.28 | 1,068,121.8410 | 10,681.22 | 7.12 |
+| Oct | 180.72 | 1,347,229.0558 | 13,472.29 | 8.98 |
+| Nov | 174.22 | 1,298,772.9421 | 12,987.73 | 8.66 |
+| Dec | 168.81 | 1,258,442.5460 | 12,584.43 | 8.39 |
+| **Total** | **2,012.13** | **15,000,000** | **150,000.00** | **100.00** |
+
+The twelve targets sum to exactly 150,000.00 kWh and the shares to exactly 100.00%. The largest distance between a target and its exact proportional share is 0.00457 kWh, in July.
+
+**Screening figures:**
+
+### 16.7 Limitations
+
+- The monthly POA figures only decide the split. Every target is proportional to the POA entered, so a wrong monthly POA makes that month's target wrong by the same proportion. Nothing in the tool compares the entered POA with satellite or measured data.
+- Design-year insolation and measured insolation give different targets from the same annual commitment. State which one was used, and do not mix the two within one contract year.
+- The split assumes a steady Performance Ratio across months. Temperature, soiling, curtailment and grid unavailability all move output away from the insolation pattern, so a month with a lower PR gets a target that is too high and the other months carry the difference.
+- The tool always labels the twelve months January to December and never moves the start of the year. A contract year running April to March has to be regrouped by contract month outside the tool; the annual total does not change, because only the proportions are used.
+- Partial months at commissioning or termination, outages, auxiliary consumption, grid unavailability and degradation during the year are outside the calculation. A month with a two-week outage still receives a full month's share of the year.
+- The annual figure must be read at the same meter and net of the same deductions as the energy it is compared against. Both screening figures inherit that assumption; if the contract defines a different energy boundary, the implied PR is a target-based figure and is not comparable with a design PR calculated at the inverter.
+- A monthly target is not a compliance test. Falling short of it is not by itself a contract event; the contract's measurement point, deductions and reconciliation rules decide that.
 
 ---
 
@@ -1721,6 +1826,13 @@ Insolation POA = 61.58 kWh/m²
 | `P_measured` | Measured DC power output from module | W | — |
 | `P_expected` | Expected DC power output at current conditions | W | — |
 | `Module PR` | Module Performance Ratio (health index) | % | Not an IEC plant-level metric |
+| `NMGG_annual` | Annual net minimum guaranteed generation (contract quantity) | kWh | Not an IEC metric (contract term) — see §16 |
+| `H_m` | Monthly plane-of-array insolation total, m = January … December | kWh/m² | Same quantity as `H_POA`, cl. 13.3 |
+| `w_m` | Share of the annual POA total falling in month m | dimensionless | Not in IEC (Kindastuff allocation, §16) |
+| `U` | Annual NMGG expressed in whole units of 0.01 kWh | 0.01 kWh | Not in IEC (§16) |
+| `T_m` | Monthly NMGG target after allocation | kWh | Not in IEC (§16) |
+| `Y_f,target` | Target-based specific yield (annual NMGG ÷ `P_DC`) | kWh/kWp | Form of cl. 13.6.3, applied to a guarantee |
+| `PR_implied` | Implied net PR of the guarantee (NMGG ÷ (`P_DC` × `H_POA`) × 100) | % | cl. 14.3.1, applied to a guarantee |
 
 ---
 
@@ -1759,4 +1871,4 @@ Insolation POA = 61.58 kWh/m²
 
 *Maintained by Aman Yadav — [kindastuff.com](https://kindastuff.com/) | [LinkedIn](https://www.linkedin.com/in/aman-yadav55/)*
 
-*Last updated: November 2026*
+*Last updated: December 2026*
