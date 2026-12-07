@@ -1533,8 +1533,19 @@ NMGG itself is defined by the contract that uses it, not by any standard. Nothin
 
 ### 16.4 Formula
 
-```
-w_m = H_m / ΣH_m                  share of the year falling in month m
+    w_m = H_m / ΣH_m                  share of the year falling in month m
+
+    U   = round(NMGG_annual × 100)    annual commitment in units of 0.01 kWh
+    s_m = U × w_m                     exact share of month m, in the same units
+    q_m = floor(s_m)                  whole units kept
+    r_m = s_m − q_m                   fraction of a unit left over
+    L   = U − Σ q_m                   units still to give out, 0 ≤ L ≤ 11
+
+    allocate:
+        give one extra unit to each of the L months with the largest r_m
+        ties go to the earlier month
+
+    T_m = q_m / 100                   kWh, monthly target after allocation
 
 The formula is written with `w_m` for readability. The implementation never forms `w_m` as a decimal; see §16.5.
 
@@ -1574,6 +1585,13 @@ The POA profile is illustrative, not measured at any plant.
 
 **January, step by step:**
 
+    U     = round(150,000 × 100) = 15,000,000 units
+    s_Jan = 15,000,000 × 175.63 / 2,012.13
+          = 1,309,284.1914… units
+    q_Jan = 1,309,284 units          r_Jan = 0.1914…
+    Σq    = 14,999,994 units, so L = 15,000,000 − 14,999,994 = 6 units
+    T_Jan = 1,309,284 / 100 = 13,092.84 kWh
+
 The six largest remainders belong to February (0.9516), November (0.9421), September (0.8410), March (0.5692), May (0.5552) and December (0.5460), so those six months each receive one extra 0.01 kWh unit. January keeps its floored value.
 
 | Month | `H_m` (kWh/m²) | `s_m` (units) | `T_m` (kWh) | Share (%) |
@@ -1596,6 +1614,9 @@ The twelve targets sum to exactly 150,000.00 kWh and the shares to exactly 100.0
 
 **Screening figures:**
 
+    Y_f,target = 150,000 / 100                       = 1,500.0 kWh/kWp
+    PR_implied = 150,000 / (100 × 2,012.13) × 100    = 74.5%
+
 ### 16.7 Limitations
 
 - The monthly POA figures only decide the split. Every target is proportional to the POA entered, so a wrong monthly POA makes that month's target wrong by the same proportion. Nothing in the tool compares the entered POA with satellite or measured data.
@@ -1605,8 +1626,6 @@ The twelve targets sum to exactly 150,000.00 kWh and the shares to exactly 100.0
 - Partial months at commissioning or termination, outages, auxiliary consumption, grid unavailability and degradation during the year are outside the calculation. A month with a two-week outage still receives a full month's share of the year.
 - The annual figure must be read at the same meter and net of the same deductions as the energy it is compared against. Both screening figures inherit that assumption; if the contract defines a different energy boundary, the implied PR is a target-based figure and is not comparable with a design PR calculated at the inverter.
 - A monthly target is not a compliance test. Falling short of it is not by itself a contract event; the contract's measurement point, deductions and reconciliation rules decide that.
-
----
 
 ## 17. Solar Insolation — POA Back-Calculator
 
