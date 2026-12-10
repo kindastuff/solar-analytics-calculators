@@ -193,6 +193,11 @@ Y_f = E_AC / P_DC
 ```
 Y_f_daily = E_AC / (P_DC × N)
 ```
+**Annualised Specific Yield (daily × 365):**
+
+```
+Y_f_annual = Y_f_daily × 365
+```
 
 | Variable | Description | Unit |
 |---|---|---|
@@ -201,13 +206,15 @@ Y_f_daily = E_AC / (P_DC × N)
 | `N` | Number of days in the analysis period | days |
 | `Y_f` | Specific Yield (total period) | kWh/kWp |
 | `Y_f_daily` | Daily average Specific Yield | kWh/kWp/day |
+| `Y_f_annual` | Annualised Specific Yield (daily × 365) | kWh/kWp/year |
 
 ### 3.4 Interpretation Notes
 
 - Specific Yield reflects both the solar resource and overall system losses. It does not isolate plant-side efficiency independently of irradiance.
 - A higher Specific Yield at a given site, compared between two plants, indicates better resource capture or lower system losses — but the irradiance conditions must be confirmed to be equivalent before concluding a difference in plant performance.
-- Typical daily Specific Yield values for ground-mount fixed-tilt plants in India: **3.2–5.0 kWh/kWp/day** depending on region and season.
 - IEC 61724-1:2021 treats Y_f as a calculated parameter (cl. 13.6.3) and PR as a performance metric (cl. 14.3.1).
+- Typical daily Specific Yield values for ground-mount fixed-tilt plants in India: **3.2–5.0 kWh/kWp/day** depending on region and season. This range is indicative only, not a measured benchmark.
+- Annualising always uses 365 days, so periods of different length compare directly. The annualised figure is a scaled convenience, not an IEC parameter, and it is not a forecast of the year.
 
 ---
 
@@ -270,15 +277,17 @@ This distinction is disclosed on the calculator page and is documented here for 
 ### 5.3 Formula
 
 ```
-PTI = Y_f_daily / (Y_r_daily × PR_expected)
+PTI = Y_f_daily / (Y_r_daily × PR_expected / 100)
 ```
-**Note on input:** This calculator accepts PR_expected as a percentage (e.g., 55.78 for 55.78%). The value is internally converted to decimal before applying the formula shown above.
+**Note on input:** This calculator accepts PR_expected as a percentage (e.g., 80 for 80%). The formula divides it by 100, so 80 is used as 0.80.
+
+**Note on the default:** PR_expected is optional on the calculator. If the field is left blank, the calculator uses 80% and says so under the result. Enter the plant's own expected PR for a real comparison.
 
 | Variable | Description | Unit |
 |---|---|---|
 | `Y_f_daily` | Actual daily Specific Yield | kWh/kWp/day |
 | `Y_r_daily` | Daily Reference Yield (peak sun hours/day) | hours/day |
-| `PR_expected` | Anticipated Performance Ratio for the plant | % (entered as percentage, converted internally) |
+| `PR_expected` | Anticipated Performance Ratio for the plant | % (entered as a percentage, divided by 100 in the formula) |
 | `PTI` | Performance Target Index | dimensionless |
 
 ### 5.4 Interpretation Ranges
@@ -288,6 +297,8 @@ PTI = Y_f_daily / (Y_r_daily × PR_expected)
 | < 0.80 | Underperformance — actual yield is below what the irradiance and expected PR should produce |
 | 0.80 – 1.20 | Normal operating range |
 | > 1.20 | Overperformance or unrealistic inputs — verify PR assumption and irradiance data |
+
+When PTI is above 1.5, the calculator adds a warning. A plant that beats its expected PR by more than 50% is unlikely, so check the POA figure and the expected PR first.
 
 ### 5.5 Limitations
 
@@ -516,6 +527,7 @@ The underlying principle is that all crystalline silicon modules lose output as 
 ```
 PR_raw = E_AC / (P_DC × H_POA / G_STC)
 ```
+`PR_raw` from this formula is a fraction. Multiply it by 100 to show it as a percentage: `PR_raw (%) = PR_raw × 100`. The calculator reports PR in percent.
 
 **Step 2 — Temperature correction factor:**
 
@@ -531,7 +543,7 @@ PR_tc = PR_raw / temperatureCorrection
 
 | Variable | Description | Unit |
 |----------|-------------|------|
-| `PR_raw` | Uncorrected base Performance Ratio | dimensionless |
+| `PR_raw` | Uncorrected base Performance Ratio (multiply by 100 for percent) | fraction |
 | `γ` | Module power temperature coefficient from datasheet | %/°C (negative value) |
 | `T_module` | Average measured module surface temperature over the reporting period | °C |
 | `T_STC` | Reference temperature at STC = 25°C (fixed, non-adjustable) | °C |
